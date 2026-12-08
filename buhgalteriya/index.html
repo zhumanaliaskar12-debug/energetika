@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Бухгалтерия · движение запасов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<script>
+/* ===== Настройка =====
+   Ссылка на Google Таблицу (или её ID). Пусто — дашборд показывает встроенный снимок,
+   ссылку можно указать кнопкой ⚙ (запомнится в этом браузере). */
+window.SHEET_URL = "";
+window.SHEET_TAB = "Данные";
+window.REF_TAB = "Справочник";
+window.REFRESH_SECONDS = 60;
+/* Только просмотр (публичная ссылка): без кнопок редактирования и настроек. */
+window.READ_ONLY = true;
+</script>
+<script src="d3.js"></script>
+<script src="data-snapshot.js"></script>
+<style>
+:root{
+  --bg:#0B1A2E;--panel:#11243D;--panel2:#162D4B;--line:#22395A;--fg:#EEF3FA;--muted:#93A6BF;--accent:#F59A23;
+  --ok:#3FC57F;--bad:#FF6B6B;--r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.45 Onest,system-ui,'Segoe UI',sans-serif}
+button,input,select{font:inherit;color:inherit}
+.wrap{max-width:1440px;margin:0 auto;padding:22px clamp(14px,2.4vw,32px) 48px}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+h1{font:700 clamp(22px,2.6vw,32px)/1.15 Unbounded,Onest,sans-serif;margin:0;letter-spacing:-.01em}
+h1 b{color:var(--accent);font-weight:700}
+.sub{color:var(--muted);margin-top:6px;max-width:780px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;display:inline-flex;gap:8px;align-items:center;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#14100A;font-weight:600}
+.status{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:6px 10px;border-radius:999px;border:1px solid var(--line)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.status.live i{background:var(--ok);box-shadow:0 0 0 3px rgba(63,197,127,.18)}
+.status.warn i{background:var(--accent)}
+.status.err i{background:var(--bad)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 18px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px}
+.fgroup{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fgroup>span{color:var(--muted);font-size:13px;margin-right:2px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed=true]{background:var(--panel2);border-color:var(--accent)}
+.chip .dot{width:9px;height:9px;border-radius:3px}
+select.sel{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;max-width:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,45%),1fr));gap:12px;margin-bottom:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi .l{color:var(--muted);font-size:13px}
+.kpi .v{font:700 26px/1.2 Unbounded,Onest,sans-serif;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi .v small{font:500 14px Onest,sans-serif;color:var(--muted);margin-left:4px}
+.kpi .d{font-size:12.5px;color:var(--muted);margin-top:4px}
+.kpi.accent .v{color:var(--accent)}
+.kpi.warn{border-color:rgba(255,107,107,.45)}
+.kpi.warn .v{color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
+.card h2{font:600 16px/1.3 Onest,sans-serif;margin:0 0 2px}
+.card .hint{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+.card-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:flex-start}
+.s4{grid-column:span 4}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+@media (max-width:1100px){.s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
+svg{display:block;overflow:visible}
+svg text{fill:var(--muted);font-size:12px}
+.axis line,.axis path{stroke:var(--line)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.tip{position:fixed;pointer-events:none;background:#081425;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:50;max-width:340px;opacity:0;transition:opacity .12s}
+.tip .m{color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:12.5px;position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none;z-index:1}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.tot td{font-weight:600;border-top:1px solid var(--muted)}
+.scroll{max-height:440px;overflow:auto}
+.row-click{cursor:pointer}
+.row-click:hover td{background:rgba(255,255,255,.03)}
+.search{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 11px;min-width:260px;max-width:100%}
+.muted{color:var(--muted)}
+.bad{color:var(--bad)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:rgba(255,107,107,.14);color:#FFB3B3}
+.pill.ok{background:rgba(63,197,127,.14);color:#9EE6BF}
+.pill.mid{background:rgba(245,154,35,.14);color:#FFD9A6}
+.banner{background:rgba(245,154,35,.1);border:1px solid rgba(245,154,35,.4);color:#FFD9A6;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13.5px}
+.banner a{color:var(--accent)}
+.edit-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.edit-wrap iframe{width:100%;height:calc(100vh - 230px);min-height:520px;border:0;background:#fff}
+.edit-bar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:16px;padding:22px;max-width:560px;width:92vw}
+dialog::backdrop{background:rgba(3,8,16,.6)}
+dialog h3{margin:0 0 8px;font:600 18px Onest,sans-serif}
+dialog input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:8px 0 4px}
+dialog ol{padding-left:20px;color:var(--muted);font-size:13.5px}
+.map path.reg{stroke:var(--bg);stroke-width:1;cursor:pointer}
+.map path.reg:hover{stroke:var(--fg)}
+.map path.reg.sel{stroke:var(--accent);stroke-width:2}
+.bar-label{fill:var(--fg)!important;font-variant-numeric:tabular-nums}
+.empty{color:var(--muted);padding:30px 0;text-align:center}
+footer{color:var(--muted);font-size:12.5px;margin-top:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Бухгалтерия · <b>движение запасов</b></h1>
+      <div class="sub" id="subtitle">Списание и перемещение ТМЗ по 16 областным филиалам по данным 1С («Материальная ведомость по автору»), тенге.</div>
+    </div>
+    <div class="actions">
+      <span class="status" id="status"><i></i><span>Загрузка…</span></span>
+      <button class="btn" id="btnRefresh" title="Перечитать таблицу">⟳ Обновить</button>
+      <a class="btn primary" id="btnEdit" target="_blank" rel="noopener">✎ Редактировать данные</a>
+      <button class="btn" id="btnSettings" title="Подключить таблицу">⚙</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-tab="dash">Дашборд</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="check">Цены и качество данных</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="detail">Расшифровка</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="edit">Таблица (редактирование)</button>
+  </nav>
+
+  <section class="filters" id="filters">
+    <div class="fgroup"><span>Филиал</span><select class="sel" id="fBranch"></select></div>
+    <div class="fgroup"><span>Период</span><select class="sel" id="fFrom"></select><span>—</span><select class="sel" id="fTo"></select></div>
+    <div class="fgroup" id="fAcc"><span>Счёт</span></div>
+    <button class="chip" id="fReset">Сбросить</button>
+  </section>
+
+  <main id="view-dash">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid">
+      <div class="card s8"><h2>Списание по дням</h2><div class="hint">Сумма документов «Списание ТМЗ» по счетам запасов. Нажмите на день, чтобы выбрать его.</div><div id="chDays"></div><div class="legend" id="lgDays"></div></div>
+      <div class="card s4"><h2>По счетам запасов</h2><div class="hint">Доля в списании за период</div><div id="chAcc"></div></div>
+      <div class="card s7"><h2>Карта списания</h2><div class="hint">Нажмите на область, чтобы отфильтровать</div><div id="chMap" class="map"></div></div>
+      <div class="card s5"><h2>Рейтинг филиалов</h2><div class="hint">Списано за период, млн ₸ · серым — перемещения между складами</div><div id="chBranches"></div></div>
+      <div class="card s6"><h2>Топ-15 материалов</h2><div class="hint">Что списано на наибольшую сумму, млн ₸</div><div id="chItems"></div></div>
+      <div class="card s6"><h2>Куда списано: кор. счета</h2><div class="hint">Счета затрат, на которые отнесено списание, млн ₸. Названия — на листе «Справочник».</div><div id="chKor"></div></div>
+      <div class="card s12"><div class="card-head"><div><h2>Топ ДЭУ / ДЭП по списанию</h2><div class="hint">Подразделение — из «Кор. субконто» документа списания</div></div></div><div id="chDeu"></div></div>
+    </div>
+  </main>
+
+  <main id="view-check" hidden>
+    <div class="grid">
+      <div class="card s12">
+        <div class="card-head">
+          <div><h2>Сравнение цен по филиалам</h2><div class="hint">Средняя цена списания = сумма ÷ количество. Линия — медиана по филиалам.</div></div>
+          <select class="sel" id="priceItem"></select>
+        </div>
+        <div id="chPrice"></div>
+      </div>
+      <div class="card s7">
+        <h2>Материалы с большим разбросом цен</h2>
+        <div class="hint">Есть минимум в 3 филиалах; разброс = макс ÷ мин. Нажмите строку — откроется сравнение выше.</div>
+        <div class="scroll" id="tblSpread"></div>
+      </div>
+      <div class="card s5">
+        <h2>Списание без указания ДЭУ</h2>
+        <div class="hint">В документе 1С не заполнено «Кор. субконто» — неизвестно, на какой участок ушли материалы</div>
+        <div class="scroll" id="tblNoDeu"></div>
+      </div>
+    </div>
+  </main>
+
+  <main id="view-detail" hidden>
+    <div class="card">
+      <div class="card-head" style="margin-bottom:10px">
+        <div><h2>Расшифровка по документам</h2><div class="hint" id="detailHint"></div></div>
+        <div class="fgroup">
+          <select class="sel" id="dType"><option value="w">Только списание</option><option value="t">Только перемещения</option><option value="">Все документы</option></select>
+          <input class="search" id="q" type="search" placeholder="Поиск: материал, склад, ДЭУ, номер…">
+        </div>
+      </div>
+      <div class="scroll" style="max-height:calc(100vh - 280px)" id="tblDetail"></div>
+    </div>
+  </main>
+
+  <main id="view-edit" hidden>
+    <div class="edit-wrap">
+      <div class="edit-bar">
+        <div><b>Общая таблица данных</b> <span class="muted">· править могут те, кому владелец дал доступ «Редактор» в Google Таблице</span></div>
+        <a class="btn primary" id="btnEdit2" target="_blank" rel="noopener">Открыть в новой вкладке ↗</a>
+      </div>
+      <div id="editBody"></div>
+    </div>
+  </main>
+
+  <footer id="foot"></footer>
+</div>
+
+<div class="tip" id="tip"></div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h3>Подключить Google Таблицу</h3>
+    <div class="muted" style="font-size:13.5px">Вставьте ссылку на таблицу. Она запомнится в этом браузере. Чтобы ссылка работала у всех, пропишите её в <code>index.html</code> (переменная <code>SHEET_URL</code>).</div>
+    <input id="dlgUrl" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+    <ol>
+      <li>Загрузите общую таблицу <b>Бухгалтерия_общая_таблица.xlsx</b> в Google Диск → откройте → Файл → «Сохранить как Google Таблицу».</li>
+      <li>«Настройки доступа» → «Все, у кого есть ссылка» → <b>Читатель</b>.</li>
+      <li>Бухгалтерам, которые вносят данные, дайте доступ <b>Редактор</b> по почте.</li>
+    </ol>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn" value="clear">Сбросить</button>
+      <button class="btn" value="cancel">Отмена</button>
+      <button class="btn primary" value="ok">Подключить</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+const BRANCHES = ["Абай","Акмола","Актобе","Алматы","Атырау","ВКО","Жетысу","ЗКО","Караганда","Костанай","Кызылорда","Мангыстау","Павлодар","СКО","Туркестан","Улытау"];
+const BRANCH_GEO = {
+  "Абай":["область Абай"],"Акмола":["Акмолинская область","г.Астана"],"Актобе":["Актюбинская область"],
+  "Алматы":["Алматинская область","г.Алматы"],"Атырау":["Атырауская область"],"ВКО":["Восточно-Казахстанская область"],
+  "Жетысу":["область Жетісу"],"ЗКО":["Западно-Казахстанская область"],"Караганда":["Карагандинская область"],
+  "Костанай":["Костанайская область"],"Кызылорда":["Кызылординская область"],"Мангыстау":["Мангистауская область"],
+  "Павлодар":["Павлодарская область"],"СКО":["Северо-Казахстанская область"],"Туркестан":["Туркестанская область","г.Шымкент"],
+  "Улытау":["область Ұлытау"]
+};
+const BRANCH_ALIAS = [["абай","Абай"],["акмол","Акмола"],["актоб","Актобе"],["актюб","Актобе"],["алмат","Алматы"],["атырау","Атырау"],
+  ["вко","ВКО"],["восточно","ВКО"],["жетысу","Жетысу"],["жетісу","Жетысу"],["жтс","Жетысу"],["зко","ЗКО"],["западно","ЗКО"],
+  ["караган","Караганда"],["крг","Караганда"],["костан","Костанай"],["кст","Костанай"],["кызылор","Кызылорда"],["кзо","Кызылорда"],
+  ["мангы","Мангыстау"],["мангист","Мангыстау"],["моф","Мангыстау"],["павлод","Павлодар"],["пав","Павлодар"],["ско","СКО"],["северо","СКО"],
+  ["туркест","Туркестан"],["тоф","Туркестан"],["улытау","Улытау"],["ұлытау","Улытау"],["улт","Улытау"]];
+const ACC_COLORS = {"1312":"#F59A23","1313":"#3FC5A8","1315":"#5AB0FF","1318":"#A98BFF","9050":"#7F93AD"};
+const EXTRA = ["#E86FA6","#C8D45A","#6FD3E8","#FF8A5B"];
+
+const $ = s => document.querySelector(s);
+const fmtInt = new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0});
+const fmt1 = new Intl.NumberFormat("ru-RU",{minimumFractionDigits:1,maximumFractionDigits:1});
+const fmt2 = new Intl.NumberFormat("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+const mln = v => fmt1.format(v/1e6);
+const money = v => fmtInt.format(Math.round(v));
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dayLabel = k => k ? k.slice(8,10)+"."+k.slice(5,7) : "—";
+const dayFull = k => k ? k.slice(8,10)+"."+k.slice(5,7)+"."+k.slice(0,4) : "—";
+
+/* ---------- состояние ---------- */
+let RAW = [];   // {b,d,t,no,a,wh,deu,sub,k,it,u,iq,is,oq,os,w}
+const SREF = window.SNAPSHOT_REF||{};
+let REF = {acc:{...(SREF.acc||{})}, kor:{...(SREF.kor||{})}};
+let ALL_DAYS=[], ALL_ACC=[];
+const F = {branch:"", from:"", to:"", acc:new Set()};
+let source = {kind:"snapshot", at:null, error:null};
+let sortDetail = {key:"os", dir:-1};
+let priceItem = "";
+
+const accLabel = a => REF.acc[a] ? `${a} · ${REF.acc[a]}` : a;
+const korLabel = k => REF.kor[k] ? `${k} · ${REF.kor[k]}` : k || "—";
+const accColor = a => ACC_COLORS[a] || EXTRA[ALL_ACC.indexOf(a)%EXTRA.length];
+
+/* ---------- источник ---------- */
+function sheetId(s){
+  if(!s) return "";
+  const m = String(s).match(/\/d\/([a-zA-Z0-9_-]{20,})/); if(m) return m[1];
+  return /^[a-zA-Z0-9_-]{20,}$/.test(String(s).trim()) ? String(s).trim() : "";
+}
+const currentSheet = () => sheetId(new URLSearchParams(location.search).get("sheet")) || sheetId(localStorage.getItem("buh.sheet")) || sheetId(window.SHEET_URL);
+
+function parseCSV(text){
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){ row.push(f); f=""; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(f); rows.push(row); row=[]; f=""; }
+    else f+=c;
+  }
+  if(f!==""||row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function num(v){
+  if(v==null) return 0;
+  if(typeof v==="number") return v;
+  let s=String(v).replace(/[\s  ₸]/g,"");
+  if(!s) return 0;
+  if(s.includes(",")&&s.includes(".")) s = s.lastIndexOf(",")>s.lastIndexOf(".") ? s.replace(/\./g,"").replace(",",".") : s.replace(/,/g,"");
+  else if(s.includes(",")) s = /,\d{3}(,|$)/.test(s)&&!/,\d{1,2}$/.test(s) ? s.replace(/,/g,"") : s.replace(",",".");
+  const n=parseFloat(s); return isFinite(n)?n:0;
+}
+function dayKey(v){
+  const s=String(v??"").trim(); if(!s) return "";
+  let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if(m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m=s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/); if(m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return `${m[3]}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;
+  m=s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})/); if(m) return `${m[1]}-${String(+m[2]+1).padStart(2,"0")}-${m[3].padStart(2,"0")}`;
+  return "";
+}
+function normBranch(v){
+  const s=String(v||"").trim(); const low=s.toLowerCase();
+  const hit=BRANCHES.find(b=>b.toLowerCase()===low); if(hit) return hit;
+  for(const [k,b] of BRANCH_ALIAS) if(low.startsWith(k)||low.includes(" "+k)) return b;
+  return s;
+}
+function mk(o){ o.w=/^списан/i.test(o.t); o.tr=/^перемещ/i.test(o.t); return o; }
+
+function fromTable(rows){
+  const head=rows[0].map(h=>String(h).trim().toLowerCase().replace(/ё/g,"е"));
+  const col=(...keys)=>head.findIndex(h=>keys.some(k=>h.startsWith(k)));
+  const ci={b:col("филиал","организ"),d:col("дата"),t:col("вид док"),no:col("номер"),a:col("счет"),wh:col("склад"),deu:col("дэу"),
+    sub:col("кор. субконто","кор субконто"),k:col("кор. счет","кор счет"),it:col("номенклат","материал"),u:col("ед"),
+    iq:col("приход, кол","приход (кол"),is:col("приход, сум","приход (сум"),oq:col("расход, кол","расход (кол"),os:col("расход, сум","расход (сум")};
+  if(ci.b<0||ci.os<0||ci.it<0) throw new Error(`на листе «${window.SHEET_TAB}» не найдены столбцы «Филиал», «Номенклатура», «Расход, сумма»`);
+  const g=(r,i)=>i>=0?String(r[i]??"").trim():"";
+  const out=[];
+  for(const r of rows.slice(1)){
+    const b=normBranch(g(r,ci.b)); if(!b) continue;
+    const o=mk({b,d:dayKey(g(r,ci.d)),t:g(r,ci.t),no:g(r,ci.no),a:g(r,ci.a),wh:g(r,ci.wh),deu:g(r,ci.deu),sub:g(r,ci.sub),k:g(r,ci.k),
+      it:g(r,ci.it),u:g(r,ci.u),iq:num(g(r,ci.iq)),is:num(g(r,ci.is)),oq:num(g(r,ci.oq)),os:num(g(r,ci.os))});
+    if(o.w&&!o.deu) o.deu="Не указан";
+    if(o.is||o.os||o.oq||o.iq) out.push(o);
+  }
+  return out;
+}
+function fromSnapshot(S){
+  if(!S) return [];
+  const s=i=>S.s[i];
+  return S.rows.map(r=>mk({b:s(r[0]),d:r[1],t:s(r[2]),no:s(r[3]),a:s(r[4]),wh:s(r[5]),deu:s(r[6]),sub:s(r[7]),k:s(r[8]),it:s(r[9]),u:s(r[10]),
+    iq:r[11],is:r[12],oq:r[13],os:r[14]}));
+}
+function refFromTable(rows){
+  const acc={},kor={};
+  const head=rows[0].map(h=>String(h).trim().toLowerCase().replace(/ё/g,"е"));
+  const ia=head.findIndex(h=>h==="счет"), ik=head.findIndex(h=>h.startsWith("кор"));
+  for(const r of rows.slice(1)){
+    if(ia>=0&&r[ia]&&r[ia+1]) acc[String(r[ia]).trim()]=String(r[ia+1]).trim();
+    if(ik>=0&&r[ik]&&r[ik+1]) kor[String(r[ik]).trim()]=String(r[ik+1]).trim();
+  }
+  return {acc,kor};
+}
+async function fetchTab(id,tab){
+  const t=encodeURIComponent(tab);
+  const urls=[`https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&sheet=${t}&headers=1&t=${Date.now()}`,
+              `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&sheet=${t}`];
+  let err;
+  for(const u of urls){
+    try{
+      const r=await fetch(u,{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status);
+      const txt=await r.text();
+      if(/^\s*<(!doctype|html)/i.test(txt)) throw new Error("таблица закрыта — откройте доступ «Все, у кого есть ссылка: Читатель»");
+      return parseCSV(txt);
+    }catch(e){ err=e; }
+  }
+  throw err;
+}
+async function load(){
+  const id=currentSheet();
+  setStatus("","Загрузка…");
+  if(id){
+    try{
+      const rows=fromTable(await fetchTab(id,window.SHEET_TAB));
+      RAW=rows; source={kind:"sheet",at:new Date(),error:null};
+      try{ const ref=refFromTable(await fetchTab(id,window.REF_TAB)); REF={acc:{...(SREF.acc||{}),...ref.acc},kor:{...(SREF.kor||{}),...ref.kor}}; }catch(e){}
+    }catch(e){
+      if(!RAW.length) RAW=fromSnapshot(window.SNAPSHOT);
+      source={kind:source.kind==="sheet"?"sheet-stale":"snapshot",at:source.at,error:e.message||String(e)};
+    }
+  }else{
+    if(loadedOnce&&location.protocol.startsWith("http")) await reloadSnapshot();
+    RAW=fromSnapshot(window.SNAPSHOT); source={kind:"snapshot",at:new Date(),error:null};
+  }
+  loadedOnce=true;
+  initDims(); render(); renderSourceUi();
+}
+// данные из папки 1С: общая таблица пересобирается автоматически и перезаписывает data-snapshot.js
+let loadedOnce=false;
+function reloadSnapshot(){
+  return new Promise(res=>{ const sc=document.createElement("script"); sc.src="data-snapshot.js?t="+Date.now();
+    sc.onload=sc.onerror=()=>{ sc.remove(); res(); }; document.head.appendChild(sc); });
+}
+
+/* ---------- фильтры ---------- */
+function initDims(){
+  ALL_DAYS=[...new Set(RAW.map(d=>d.d).filter(Boolean))].sort();
+  ALL_ACC=[...new Set(RAW.map(d=>d.a).filter(Boolean))].sort();
+  if(F.from&&!ALL_DAYS.includes(F.from)) F.from=""; if(F.to&&!ALL_DAYS.includes(F.to)) F.to="";
+  for(const a of [...F.acc]) if(!ALL_ACC.includes(a)) F.acc.delete(a);
+  const brs=[...new Set([...BRANCHES,...RAW.map(d=>d.b)])].sort((a,b)=>a.localeCompare(b,"ru"));
+  $("#fBranch").innerHTML=`<option value="">Все филиалы</option>`+brs.map(b=>`<option${b===F.branch?" selected":""}>${esc(b)}</option>`).join("");
+  $("#fFrom").innerHTML=ALL_DAYS.map((d,i)=>`<option value="${d}"${(F.from||ALL_DAYS[0])===d?" selected":""}>${dayFull(d)}</option>`).join("");
+  $("#fTo").innerHTML=ALL_DAYS.map(d=>`<option value="${d}"${(F.to||ALL_DAYS.at(-1))===d?" selected":""}>${dayFull(d)}</option>`).join("");
+  const fa=$("#fAcc"); fa.querySelectorAll(".chip").forEach(n=>n.remove());
+  for(const a of ALL_ACC){
+    const b=document.createElement("button"); b.className="chip"; b.dataset.k=a; b.title=REF.acc[a]||"";
+    b.innerHTML=`<i class="dot" style="background:${accColor(a)}"></i>${esc(accLabel(a))}`;
+    b.onclick=()=>{ F.acc.has(a)?F.acc.delete(a):F.acc.add(a); syncChips(); render(); };
+    fa.appendChild(b);
+  }
+  const ys=[...new Set(ALL_DAYS.map(d=>d.slice(0,7)))];
+  $("#subtitle").textContent=`Списание и перемещение ТМЗ по ${new Set(RAW.map(d=>d.b)).size} филиалам по данным 1С («Материальная ведомость по автору»), `+
+    (ALL_DAYS.length?`${dayFull(ALL_DAYS[0])} – ${dayFull(ALL_DAYS.at(-1))}`:"")+", тенге.";
+  syncChips();
+}
+function syncChips(){
+  $("#fAcc").querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed",F.acc.has(b.dataset.k)));
+  $("#fBranch").value=F.branch;
+  $("#fFrom").value=F.from||ALL_DAYS[0]||""; $("#fTo").value=F.to||ALL_DAYS.at(-1)||"";
+}
+const inDays = d => (!F.from||!d.d||d.d>=F.from)&&(!F.to||!d.d||d.d<=F.to);
+const inAcc = d => !F.acc.size||F.acc.has(d.a);
+const inBranch = d => !F.branch||d.b===F.branch;
+const filt = (skip={}) => RAW.filter(d=>(skip.d||inDays(d))&&(skip.a||inAcc(d))&&(skip.b||inBranch(d)));
+const W = rows => rows.filter(d=>d.w);
+const sumW = rows => rows.reduce((s,d)=>s+(d.w?d.os:0),0);
+
+/* ---------- подсказки ---------- */
+const tip=$("#tip");
+function showTip(ev,html){ tip.innerHTML=html; tip.style.opacity=1; const w=tip.offsetWidth,h=tip.offsetHeight; let x=ev.clientX+14,y=ev.clientY+14; if(x+w>innerWidth-8) x=ev.clientX-w-14; if(y+h>innerHeight-8) y=ev.clientY-h-14; tip.style.left=x+"px"; tip.style.top=y+"px"; }
+function hideTip(){ tip.style.opacity=0; }
+
+/* ---------- отрисовка ---------- */
+let view="dash";
+function render(){
+  if(view==="dash"){ renderKpis(); renderDays(); renderAcc(); renderMap(); renderBranches(); renderHBar("#chItems",topBy(W(filt()),d=>d.it,15),{label:d=>d.k,tip:d=>`<b>${esc(d.k)}</b><br>${money(d.v)} ₸`}); renderKor(); renderDeu(); }
+  if(view==="check"){ renderPriceSelect(); renderPrice(); renderSpread(); renderNoDeu(); }
+  if(view==="detail") renderDetail();
+}
+function topBy(rows,key,n){
+  const m=d3.rollup(rows,v=>d3.sum(v,d=>d.os),key);
+  return [...m].map(([k,v])=>({k,v})).filter(d=>d.v>0).sort((a,b)=>b.v-a.v).slice(0,n);
+}
+
+function renderKpis(){
+  const rows=filt(), w=W(rows);
+  const total=d3.sum(w,d=>d.os), tr=d3.sum(rows.filter(d=>d.tr),d=>d.os);
+  const noDeu=d3.sum(w.filter(d=>d.deu==="Не указан"),d=>d.os);
+  const docs=new Set(w.map(d=>d.b+"|"+d.no)).size, items=new Set(w.map(d=>d.it.toLowerCase())).size;
+  const brs=new Set(w.filter(d=>d.os>0).map(d=>d.b)).size;
+  $("#kpis").innerHTML=[
+    ["Списано ТМЗ",mln(total),"млн ₸",F.branch||`${brs} филиалов`,"accent"],
+    ["Перемещено между складами",mln(tr),"млн ₸","не входит в затраты"],
+    ["Документов списания",fmtInt.format(docs),"",`в среднем ${mln(docs?total/docs:0)} млн ₸`],
+    ["Наименований",fmtInt.format(items),"","материалов списано"],
+    ["Без указания ДЭУ",mln(noDeu),"млн ₸",total?`${fmt1.format(noDeu/total*100)}% списания — см. «Качество данных»`:"",noDeu>0?"warn":""]
+  ].map(([l,v,u,d,c])=>`<div class="kpi ${c||""}"><div class="l">${l}</div><div class="v">${v}<small>${u}</small></div><div class="d">${esc(d)}</div></div>`).join("");
+}
+
+function renderDays(){
+  const el=$("#chDays"); el.innerHTML="";
+  const rows=W(filt({d:true})); const days=ALL_DAYS;
+  if(!days.length){ el.innerHTML='<div class="empty">Нет данных</div>'; return; }
+  const accs=ALL_ACC.filter(a=>!F.acc.size||F.acc.has(a));
+  const by=d3.rollup(rows,v=>d3.sum(v,d=>d.os),d=>d.d,d=>d.a);
+  const data=days.map(d=>{ const o={d}; let t=0; for(const a of accs){ o[a]=(by.get(d)||new Map()).get(a)||0; t+=o[a]; } o.total=t; return o; });
+  const Wd=Math.max(el.clientWidth,320),H=280,M={t:20,r:8,b:26,l:56};
+  const x=d3.scaleBand().domain(days).range([M.l,Wd-M.r]).padding(.22);
+  const y=d3.scaleLinear().domain([0,d3.max(data,d=>d.total)||1]).nice().range([H-M.b,M.t]);
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  const every=Math.ceil(days.length/(Wd/48));
+  svg.append("g").attr("class","axis").attr("transform",`translate(0,${H-M.b})`).call(d3.axisBottom(x).tickFormat((d,i)=>i%every?"":dayLabel(d)).tickSizeOuter(0));
+  svg.append("g").attr("class","axis").attr("transform",`translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(v=>fmtInt.format(v/1e6)+" млн").tickSize(-(Wd-M.l-M.r))).call(g=>g.select(".domain").remove()).call(g=>g.selectAll("line").attr("stroke-opacity",.5));
+  const inRange=d=>(!F.from||d>=F.from)&&(!F.to||d<=F.to);
+  svg.append("g").selectAll("g").data(d3.stack().keys(accs)(data)).join("g").attr("fill",s=>accColor(s.key))
+    .selectAll("rect").data(s=>s.map(p=>Object.assign(p,{key:s.key}))).join("rect")
+    .attr("x",p=>x(p.data.d)).attr("width",x.bandwidth()).attr("y",p=>y(p[1])).attr("height",p=>Math.max(0,y(p[0])-y(p[1])))
+    .attr("rx",2).attr("opacity",p=>inRange(p.data.d)?1:.25).style("cursor","pointer")
+    .on("mousemove",(ev,p)=>showTip(ev,`<b>${dayFull(p.data.d)}</b><br>${esc(accLabel(p.key))}: <b>${money(p[1]-p[0])} ₸</b><br><span class="m">Всего за день: ${money(p.data.total)} ₸</span>`))
+    .on("mouseleave",hideTip)
+    .on("click",(ev,p)=>{ const one=F.from===p.data.d&&F.to===p.data.d; F.from=one?"":p.data.d; F.to=one?"":p.data.d; syncChips(); render(); });
+  if(x.bandwidth()>26) svg.append("g").selectAll("text").data(data).join("text").attr("class","bar-label").attr("text-anchor","middle")
+    .attr("x",d=>x(d.d)+x.bandwidth()/2).attr("y",d=>y(d.total)-5).style("font-size","11px").text(d=>d.total>=1e5?mln(d.total):"");
+  $("#lgDays").innerHTML=accs.map(a=>`<span><i style="background:${accColor(a)}"></i>${esc(accLabel(a))}</span>`).join("");
+}
+
+function renderAcc(){
+  const el=$("#chAcc"); el.innerHTML="";
+  const rows=W(filt({a:true}));
+  const data=ALL_ACC.map(a=>({a,v:d3.sum(rows.filter(d=>d.a===a),d=>d.os)})).filter(d=>d.v>0);
+  const total=d3.sum(data,d=>d.v);
+  if(!total){ el.innerHTML='<div class="empty">Нет списания за период</div>'; return; }
+  const Wd=Math.max(el.clientWidth,260),R=Math.min(96,Wd/2-10),H=R*2+20+data.length*40;
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  const g=svg.append("g").attr("transform",`translate(${Wd/2},${R+4})`);
+  const arc=d3.arc().innerRadius(R*.62).outerRadius(R).padAngle(.012).cornerRadius(3);
+  g.selectAll("path").data(d3.pie().sort(null).value(d=>d.v)(data)).join("path").attr("d",arc).attr("fill",p=>accColor(p.data.a))
+    .attr("opacity",p=>!F.acc.size||F.acc.has(p.data.a)?1:.25).style("cursor","pointer")
+    .on("mousemove",(ev,p)=>showTip(ev,`<b>${esc(accLabel(p.data.a))}</b><br>${money(p.data.v)} ₸ · ${fmt1.format(p.data.v/total*100)}%`))
+    .on("mouseleave",hideTip).on("click",(ev,p)=>{ F.acc.has(p.data.a)?F.acc.delete(p.data.a):F.acc.add(p.data.a); syncChips(); render(); });
+  g.append("text").attr("text-anchor","middle").attr("y",-2).style("font","700 19px Unbounded,Onest").style("fill","var(--fg)").text(mln(total));
+  g.append("text").attr("text-anchor","middle").attr("y",17).text("млн ₸");
+  const it=svg.append("g").attr("transform",`translate(4,${R*2+20})`).selectAll("g").data(data).join("g").attr("transform",(d,i)=>`translate(0,${i*40})`);
+  it.append("rect").attr("width",10).attr("height",10).attr("rx",3).attr("y",2).attr("fill",d=>accColor(d.a));
+  it.append("text").attr("x",18).attr("y",11).style("fill","var(--fg)").text(d=>accLabel(d.a));
+  it.append("text").attr("x",18).attr("y",28).text(d=>`${mln(d.v)} млн · ${fmt1.format(d.v/total*100)}%`);
+}
+
+let GEO=null;
+async function renderMap(){
+  const el=$("#chMap");
+  if(!GEO){ try{ GEO=await (await fetch("kz_regions.json")).json(); }catch(e){ GEO={features:[]}; } }
+  el.innerHTML="";
+  if(!GEO.features.length){ el.innerHTML='<div class="empty">Карта недоступна</div>'; return; }
+  const byB=d3.rollup(W(filt({b:true})),v=>d3.sum(v,d=>d.os),d=>d.b);
+  const owner=new Map(); for(const [b,ns] of Object.entries(BRANCH_GEO)) for(const n of ns) owner.set(n,b);
+  const Wd=Math.max(el.clientWidth,300),H=Math.round(Wd*.52);
+  const proj=d3.geoConicEqualArea().parallels([45,52]).rotate([-67,0]).fitSize([Wd,H],GEO);
+  const path=d3.geoPath(proj);
+  const max=d3.max([...byB.values()])||1;
+  const color=d3.scaleSequential(d3.interpolateRgb("#1B3355","#F59A23")).domain([0,Math.sqrt(max)]);
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  svg.append("g").selectAll("path").data(GEO.features).join("path")
+    .attr("class",f=>"reg"+(owner.get(f.properties.name)===F.branch&&F.branch?" sel":"")).attr("d",path)
+    .attr("fill",f=>{ const v=byB.get(owner.get(f.properties.name))||0; return v?color(Math.sqrt(v)):"#162A47"; })
+    .attr("opacity",f=>!F.branch||owner.get(f.properties.name)===F.branch?1:.4)
+    .on("mousemove",(ev,f)=>{ const b=owner.get(f.properties.name); showTip(ev,`<b>${esc(b||f.properties.name)}</b><br>Списано: <b>${money(byB.get(b)||0)} ₸</b>`); })
+    .on("mouseleave",hideTip)
+    .on("click",(ev,f)=>{ const b=owner.get(f.properties.name); if(!b) return; F.branch=F.branch===b?"":b; syncChips(); render(); });
+  const lab=GEO.features.filter(f=>!f.properties.name.startsWith("г.")&&byB.get(owner.get(f.properties.name)));
+  svg.append("g").style("pointer-events","none").selectAll("text").data(lab).join("text")
+    .attr("transform",f=>`translate(${path.centroid(f)})`).attr("text-anchor","middle").attr("dy","0.35em")
+    .style("fill","#fff").style("font-weight",600).style("paint-order","stroke").style("stroke","rgba(8,20,37,.7)").style("stroke-width",3)
+    .text(f=>mln(byB.get(owner.get(f.properties.name))));
+}
+
+function renderBranches(){
+  const el=$("#chBranches"); el.innerHTML="";
+  const rows=filt({b:true});
+  const brs=[...new Set([...BRANCHES,...rows.map(d=>d.b)])];
+  const data=brs.map(b=>{ const r=rows.filter(d=>d.b===b); return {b,w:d3.sum(r.filter(d=>d.w),d=>d.os),t:d3.sum(r.filter(d=>d.tr),d=>d.os)}; }).sort((a,b)=>b.w-a.w);
+  const Wd=Math.max(el.clientWidth,300),row=25,M={l:88,r:60},H=data.length*row;
+  const x=d3.scaleLinear().domain([0,d3.max(data,d=>Math.max(d.w,d.t))||1]).range([0,Wd-M.l-M.r]);
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  const g=svg.selectAll("g").data(data).join("g").attr("transform",(d,i)=>`translate(0,${i*row})`).style("cursor","pointer")
+    .on("click",(ev,d)=>{ F.branch=F.branch===d.b?"":d.b; syncChips(); render(); })
+    .on("mousemove",(ev,d)=>showTip(ev,`<b>${esc(d.b)}</b><br>Списано: <b>${money(d.w)} ₸</b><br><span class="m">Перемещения: ${money(d.t)} ₸</span>`)).on("mouseleave",hideTip);
+  g.append("rect").attr("width",Wd).attr("height",row).attr("fill","transparent");
+  g.append("text").attr("x",M.l-8).attr("y",row/2).attr("dy","0.35em").attr("text-anchor","end")
+    .style("fill",d=>d.b===F.branch?"var(--accent)":"var(--fg)").style("font-weight",d=>d.b===F.branch?600:400).text(d=>d.b);
+  g.append("rect").attr("x",M.l).attr("y",row-8).attr("height",3).attr("rx",1.5).attr("width",d=>x(d.t)).attr("fill","#4A5F7E");
+  g.append("rect").attr("x",M.l).attr("y",4).attr("height",row-13).attr("rx",3).attr("width",d=>Math.max(d.w?2:0,x(d.w)))
+    .attr("fill",d=>!F.branch||d.b===F.branch?"var(--accent)":"#4A5F7E");
+  g.append("text").attr("class","bar-label").attr("x",d=>M.l+x(d.w)+6).attr("y",row/2-2).attr("dy","0.35em").text(d=>d.w?mln(d.w):"—");
+}
+
+function renderHBar(sel,data,o){
+  const el=$(sel); el.innerHTML="";
+  if(!data.length){ el.innerHTML='<div class="empty">Нет данных</div>'; return; }
+  const Wd=Math.max(el.clientWidth,300),row=o.row||24,lw=Math.min(o.lw||230,Wd*.45),H=data.length*row;
+  const x=d3.scaleLinear().domain([0,d3.max(data,d=>d.v)]).range([0,Wd-lw-56]);
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  const g=svg.selectAll("g").data(data).join("g").attr("transform",(d,i)=>`translate(0,${i*row})`)
+    .on("mousemove",(ev,d)=>showTip(ev,o.tip(d))).on("mouseleave",hideTip).style("cursor",o.click?"pointer":"default")
+    .on("click",(ev,d)=>o.click&&o.click(d));
+  g.append("rect").attr("width",Wd).attr("height",row).attr("fill","transparent");
+  g.append("text").attr("x",lw-8).attr("y",row/2).attr("dy","0.35em").attr("text-anchor","end").style("fill","var(--fg)")
+    .text(d=>{ const s=o.label(d); const max=Math.floor(lw/6.6); return s.length>max?s.slice(0,max-1)+"…":s; });
+  g.append("rect").attr("x",lw).attr("y",4).attr("height",row-8).attr("rx",3).attr("width",d=>Math.max(2,x(d.v))).attr("fill",d=>o.color?o.color(d):"var(--accent)");
+  g.append("text").attr("class","bar-label").attr("x",d=>lw+x(d.v)+6).attr("y",row/2).attr("dy","0.35em").text(d=>mln(d.v));
+}
+function renderKor(){
+  renderHBar("#chKor",topBy(W(filt()),d=>d.k,12),{lw:200,label:d=>korLabel(d.k),color:()=>"#5AB0FF",
+    tip:d=>`<b>Кор. счёт ${esc(korLabel(d.k))}</b><br>${money(d.v)} ₸`});
+}
+function renderDeu(){
+  const rows=W(filt());
+  const m=d3.rollup(rows,v=>({v:d3.sum(v,d=>d.os),b:[...new Set(v.map(d=>d.b))]}),d=>d.b+"|"+d.deu);
+  const data=[...m].map(([k,o])=>{ const [b,deu]=k.split("|"); return {k,b,deu,v:o.v}; }).filter(d=>d.v>0).sort((a,b)=>b.v-a.v).slice(0,20);
+  renderHBar("#chDeu",data,{lw:260,row:23,label:d=>`${d.deu} · ${d.b}`,color:d=>d.deu==="Не указан"?"var(--bad)":"var(--accent)",
+    tip:d=>`<b>${esc(d.deu)}</b> · ${esc(d.b)}<br>${money(d.v)} ₸`+(d.deu==="Не указан"?'<br><span class="m">ДЭУ в документе 1С не указан</span>':"")});
+}
+
+/* ---------- цены и качество ---------- */
+function priceStats(rows){
+  // по каждому материалу+ед.: цена по филиалу
+  const m=new Map();
+  for(const d of rows){ if(!d.w||d.oq<=0||d.os<=0) continue;
+    const key=d.it.toLowerCase().replace(/\s+/g," ").trim()+"|"+d.u;
+    if(!m.has(key)) m.set(key,{name:d.it.trim(),u:d.u,br:new Map(),sum:0});
+    const o=m.get(key); o.sum+=d.os; const b=o.br.get(d.b)||{s:0,q:0}; b.s+=d.os; b.q+=d.oq; o.br.set(d.b,b); }
+  for(const o of m.values()){ o.prices=[...o.br].map(([b,v])=>({b,p:v.s/v.q,s:v.s,q:v.q})).sort((a,b)=>a.p-b.p);
+    o.min=o.prices[0].p; o.max=o.prices.at(-1).p; o.med=d3.median(o.prices,d=>d.p); o.ratio=o.max/o.min; }
+  return m;
+}
+let PRICES=null;
+function renderPriceSelect(){
+  PRICES=priceStats(filt({b:true}));
+  const opts=[...PRICES].filter(([,o])=>o.br.size>=2).sort((a,b)=>b[1].sum-a[1].sum);
+  if(!priceItem||!PRICES.has(priceItem)) priceItem=(opts[0]||[])[0]||"";
+  $("#priceItem").innerHTML=opts.map(([k,o])=>`<option value="${esc(k)}"${k===priceItem?" selected":""}>${esc(o.name)} (${esc(o.u)}) · ${o.br.size} фил.</option>`).join("");
+}
+function renderPrice(){
+  const el=$("#chPrice"); el.innerHTML="";
+  const o=PRICES&&PRICES.get(priceItem);
+  if(!o){ el.innerHTML='<div class="empty">Нет материалов, которые списывали минимум два филиала</div>'; return; }
+  const data=o.prices, Wd=Math.max(el.clientWidth,300), row=26, lw=96, H=data.length*row+26;
+  const x=d3.scaleLinear().domain([0,o.max*1.05]).range([0,Math.max(60,Wd-lw-(Wd<600?150:240))]);
+  const svg=d3.select(el).append("svg").attr("width",Wd).attr("height",H);
+  const g=svg.selectAll("g").data(data).join("g").attr("transform",(d,i)=>`translate(0,${i*row+20})`)
+    .on("mousemove",(ev,d)=>showTip(ev,`<b>${esc(d.b)}</b><br>${fmt2.format(d.p)} ₸ за ${esc(o.u)}<br><span class="m">Списано ${fmt2.format(d.q)} ${esc(o.u)} на ${money(d.s)} ₸</span>`)).on("mouseleave",hideTip);
+  g.append("text").attr("x",lw-8).attr("y",row/2).attr("dy","0.35em").attr("text-anchor","end").style("fill",d=>d.b===F.branch?"var(--accent)":"var(--fg)").text(d=>d.b);
+  const dev=d=>(d.p/o.med-1)*100;
+  g.append("rect").attr("x",lw).attr("y",4).attr("height",row-8).attr("rx",3).attr("width",d=>Math.max(2,x(d.p)))
+    .attr("fill",d=>Math.abs(dev(d))>=30?"var(--bad)":Math.abs(dev(d))>=15?"var(--accent)":"#5AB0FF");
+  g.append("text").attr("class","bar-label").attr("x",d=>lw+x(d.p)+6).attr("y",row/2).attr("dy","0.35em")
+    .text(d=>`${fmtInt.format(d.p)} ₸  (${dev(d)>=0?"+":""}${fmt1.format(dev(d))}%${Wd<600?"":" к медиане"})`);
+  svg.append("line").attr("x1",lw+x(o.med)).attr("x2",lw+x(o.med)).attr("y1",14).attr("y2",H).attr("stroke","var(--fg)").attr("stroke-dasharray","3 3").attr("opacity",.6);
+  svg.append("text").attr("x",lw+x(o.med)).attr("y",10).attr("text-anchor","middle").style("fill","var(--fg)").text(`медиана ${fmt2.format(o.med)} ₸/${o.u}`);
+}
+function renderSpread(){
+  const list=[...PRICES].filter(([,o])=>o.br.size>=3).map(([k,o])=>({k,...o})).sort((a,b)=>b.ratio-a.ratio);
+  const cls=r=>r>=2?"":r>=1.5?"mid":"ok";
+  $("#tblSpread").innerHTML=list.length?`<table><thead><tr><th>Материал, ед.</th><th class="n">Фил.</th><th class="n">Мин</th><th class="n">Медиана</th><th class="n">Макс</th><th class="n">Разброс</th><th class="n">Списано, млн ₸</th></tr></thead><tbody>`+
+    list.map(o=>`<tr class="row-click" data-k="${esc(o.k)}"><td>${esc(o.name)}<span class="muted">, ${esc(o.u)}</span></td><td class="n">${o.br.size}</td><td class="n" title="${esc(o.prices[0].b)}">${fmt2.format(o.min)}</td><td class="n">${fmt2.format(o.med)}</td><td class="n" title="${esc(o.prices.at(-1).b)}">${fmt2.format(o.max)}</td><td class="n"><span class="pill ${cls(o.ratio)}">×${fmt1.format(o.ratio)}</span></td><td class="n">${fmt2.format(o.sum/1e6)}</td></tr>`).join("")+`</tbody></table>`
+    :'<div class="empty">Нет материалов, которые списывали минимум три филиала</div>';
+  $("#tblSpread").querySelectorAll("tr[data-k]").forEach(tr=>tr.onclick=()=>{ priceItem=tr.dataset.k; $("#priceItem").value=priceItem; renderPrice(); $("#chPrice").scrollIntoView({behavior:"smooth",block:"center"}); });
+}
+function renderNoDeu(){
+  const rows=W(filt({b:true}));
+  const data=[...d3.rollup(rows,v=>({t:d3.sum(v,d=>d.os),n:d3.sum(v.filter(d=>d.deu==="Не указан"),d=>d.os)}),d=>d.b)].map(([b,o])=>({b,...o})).sort((a,b)=>b.n-a.n||b.t-a.t);
+  const T=d3.sum(data,d=>d.t), N=d3.sum(data,d=>d.n);
+  const pc=d=>d.t?d.n/d.t*100:0;
+  $("#tblNoDeu").innerHTML=`<table><thead><tr><th>Филиал</th><th class="n">Списано, ₸</th><th class="n">Без ДЭУ, ₸</th><th class="n">Доля</th></tr></thead><tbody>`+
+    data.map(d=>`<tr class="row-click" data-b="${esc(d.b)}"><td>${esc(d.b)}</td><td class="n">${money(d.t)}</td><td class="n ${d.n?"bad":"muted"}">${d.n?money(d.n):"—"}</td><td class="n">${d.n?`<span class="pill ${pc(d)>=50?"":pc(d)>=10?"mid":"ok"}">${fmt1.format(pc(d))}%</span>`:'<span class="pill ok">0%</span>'}</td></tr>`).join("")+
+    `<tr class="tot"><td>Итого</td><td class="n">${money(T)}</td><td class="n">${money(N)}</td><td class="n">${T?fmt1.format(N/T*100):0}%</td></tr></tbody></table>`;
+  $("#tblNoDeu").querySelectorAll("tr[data-b]").forEach(tr=>tr.onclick=()=>{ F.branch=tr.dataset.b; syncChips(); switchTab("detail"); $("#q").value="Не указан"; renderDetail(); });
+}
+
+/* ---------- расшифровка ---------- */
+function renderDetail(){
+  const q=$("#q").value.trim().toLowerCase(), type=$("#dType").value;
+  let rows=filt().filter(d=>type==="w"?d.w:type==="t"?d.tr:true);
+  if(q) rows=rows.filter(d=>[d.b,d.it,d.wh,d.deu,d.sub,d.no,d.k,d.a,d.t].join(" ").toLowerCase().includes(q));
+  const {key:k,dir}=sortDetail;
+  rows=rows.slice().sort((a,b)=>{ const x=a[k],y=b[k]; return (typeof x==="number"?x-y:String(x).localeCompare(String(y),"ru"))*dir; });
+  $("#detailHint").textContent=`${fmtInt.format(rows.length)} строк · расход ${money(d3.sum(rows,d=>d.os))} ₸`+(type!=="w"?` · приход ${money(d3.sum(rows,d=>d.is))} ₸`:"");
+  const cols=[["d","Дата"],["b","Филиал"],["no","Документ"],["a","Счёт"],["wh","Склад"],["it","Материал"],["oq","Кол-во",1],["u","Ед."],["os","Сумма, ₸",1],["deu","ДЭУ"],["k","Кор. счёт"]];
+  const shown=rows.slice(0,700);
+  $("#tblDetail").innerHTML=`<table><thead><tr>${cols.map(([c,l,n])=>`<th data-k="${c}" class="${n?"n":""}">${l}${k===c?(dir>0?" ↑":" ↓"):""}</th>`).join("")}</tr></thead><tbody>`+
+    shown.map(d=>`<tr><td style="white-space:nowrap">${dayFull(d.d)}</td><td>${esc(d.b)}</td><td style="white-space:nowrap" title="${esc(d.t)}">${esc(d.t.replace(" ТМЗ",""))} ${esc(d.no)}</td><td>${esc(d.a)}</td><td class="muted">${esc(d.wh)}</td><td>${esc(d.it)}</td><td class="n">${fmt2.format(d.tr&&d.iq?d.iq:d.oq)}</td><td>${esc(d.u)}</td><td class="n">${money(d.tr&&d.is?d.is:d.os)}</td><td${d.deu==="Не указан"?' class="bad"':""}>${esc(d.deu)}</td><td class="muted">${esc(d.k)}</td></tr>`).join("")+
+    `</tbody></table>`+(rows.length>shown.length?`<div class="empty">Показаны первые ${shown.length} из ${fmtInt.format(rows.length)}. Уточните поиск или фильтры.</div>`:"")+(rows.length?"":'<div class="empty">Ничего не найдено</div>');
+  $("#tblDetail").querySelectorAll("th").forEach(th=>th.onclick=()=>{ const c=th.dataset.k; sortDetail=sortDetail.key===c?{key:c,dir:-sortDetail.dir}:{key:c,dir:["os","oq"].includes(c)?-1:1}; renderDetail(); });
+}
+
+/* ---------- источник и интерфейс ---------- */
+function setStatus(cls,text){ const s=$("#status"); s.className="status "+cls; s.querySelector("span").textContent=text; }
+function renderSourceUi(){
+  const id=currentSheet(), editUrl=id?`https://docs.google.com/spreadsheets/d/${id}/edit`:"";
+  for(const a of [$("#btnEdit"),$("#btnEdit2")]) if(a) editUrl?a.href=editUrl:a.removeAttribute("href");
+  if($("#btnEdit")) $("#btnEdit").onclick=e=>{ if(!editUrl){ e.preventDefault(); openSettings(); } };
+  const t=d=>d?d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"";
+  const b=$("#banner"), snapPeriod=(window.SNAPSHOT||{}).period||"";
+  if(source.kind==="sheet"){ setStatus("live",`Google Таблица · ${t(source.at)}`); b.hidden=true; }
+  else if(source.kind==="sheet-stale"){ setStatus("err",`Ошибка обновления · данные от ${t(source.at)}`); b.hidden=false; b.textContent="Не удалось перечитать таблицу: "+source.error; }
+  else if(source.error){ setStatus("err","Встроенные данные"); b.hidden=false; b.textContent=`Не удалось прочитать Google Таблицу: ${source.error}. Показан встроенный снимок 1С (${snapPeriod}).`; }
+  else { const built=(window.SNAPSHOT||{}).built; setStatus("live",built?`Общая таблица · собрана ${built}`:"Встроенные данные"); b.hidden=true; }
+  const eb=$("#editBody");
+  if(editUrl){ if(eb.dataset.id!==id){ eb.dataset.id=id; eb.innerHTML=`<iframe src="${editUrl}?rm=embedded" title="Google Таблица"></iframe>`; } }
+  else { eb.dataset.id=""; eb.innerHTML=`<div class="empty" style="padding:60px 20px">Таблица ещё не подключена.<br><br><button class="btn primary" id="ebSet">Подключить Google Таблицу</button></div>`; $("#ebSet").onclick=openSettings; }
+  $("#foot").textContent=`Строк в данных: ${fmtInt.format(RAW.length)}. Затраты = документы «Списание ТМЗ»; «Перемещение ТМЗ» — движение между складами внутри филиала. `+`Данные перечитываются каждые ${window.REFRESH_SECONDS} с.`;
+}
+function openSettings(){ $("#dlgUrl").value=localStorage.getItem("buh.sheet")||window.SHEET_URL||""; $("#dlg").showModal(); }
+$("#dlg").addEventListener("close",()=>{
+  const v=$("#dlg").returnValue;
+  if(v==="ok"){ const id=sheetId($("#dlgUrl").value); if(!id){ alert("Не похоже на ссылку Google Таблицы"); return; } localStorage.setItem("buh.sheet",id); load(); }
+  if(v==="clear"){ localStorage.removeItem("buh.sheet"); load(); }
+});
+function switchTab(name){
+  view=name;
+  document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected",x.dataset.tab===name));
+  for(const v of ["dash","check","detail","edit"]) $("#view-"+v).hidden=v!==name;
+  $("#filters").hidden=name==="edit";
+  render();
+}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
+if(window.READ_ONLY){ for(const s of ["#btnEdit","#btnSettings",'[data-tab="edit"]']) $(s).remove(); }
+if($("#btnSettings")) $("#btnSettings").onclick=openSettings;
+$("#btnRefresh").onclick=load;
+$("#fBranch").onchange=e=>{ F.branch=e.target.value; render(); };
+$("#fFrom").onchange=e=>{ F.from=e.target.value===ALL_DAYS[0]?"":e.target.value; if(F.to&&F.from>F.to) F.to=F.from; syncChips(); render(); };
+$("#fTo").onchange=e=>{ F.to=e.target.value===ALL_DAYS.at(-1)?"":e.target.value; if(F.from&&F.to&&F.to<F.from) F.from=F.to; syncChips(); render(); };
+$("#fReset").onclick=()=>{ F.branch=""; F.from=""; F.to=""; F.acc.clear(); syncChips(); render(); };
+$("#priceItem").onchange=e=>{ priceItem=e.target.value; renderPrice(); };
+$("#q").oninput=renderDetail; $("#dType").onchange=renderDetail;
+let rt; addEventListener("resize",()=>{ clearTimeout(rt); rt=setTimeout(render,150); });
+setInterval(()=>{ if(!document.hidden) load(); },window.REFRESH_SECONDS*1000);
+load();
+})();
+</script>
+</body>
+</html>
